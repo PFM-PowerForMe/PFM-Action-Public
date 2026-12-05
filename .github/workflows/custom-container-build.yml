@@ -1,85 +1,90 @@
-name: 'PFM-Custom-Container-Build'
+name: "PFM-Custom-Container-Build"
 
 on:
   workflow_call:
     inputs:
       # --- Build (容器编译阶段) 变量 ---
       build_checkout_ref:
-        description: '检出代码的分支/标签/SHA (默认: workflow)'
+        description: "检出代码的分支/标签/SHA (默认: workflow)"
         required: false
         type: string
-        default: 'workflow'
+        default: "workflow"
       build_versions:
         description: '构建的镜像基础版本标签 (JSON字符串数组, 默认 ["latest"])'
         required: false
         type: string
         default: '["latest"]'
       build_tag_name:
-        description: '获取源码版本的变量名 (例如 LATEST_TAG)'
+        description: "获取源码版本的变量名 (例如 LATEST_TAG)"
         required: false
         type: string
-        default: 'LATEST_TAG'
+        default: "LATEST_TAG"
       build_use_tag:
-        description: '是否启用源码tag标记'
+        description: "是否启用源码tag标记"
         required: false
         type: boolean
         default: true
       build_dockerfile:
-        description: 'Dockerfile'
+        description: "Dockerfile"
         required: false
         type: string
-        default: 'Dockerfile.dockerfile'
+        default: "Dockerfile.dockerfile"
+      build_docker_file_dir:
+        description: "Dockerfile 所在目录 (相对仓库根, 默认 containers)"
+        required: false
+        type: string
+        default: "containers"
       build_docker_content:
-        description: '上下文目录'
+        description: "上下文目录"
         required: false
         type: string
-        default: 'containers'
+        default: "containers"
       build_image_name:
-        description: '镜像名称 (为空则默认使用小写仓库名)'
+        description: "镜像名称 (为空则默认使用小写仓库名)"
         required: false
         type: string
-        default: ''
+        default: ""
 
       # --- Dispatch (下级仓库触发阶段) 变量 ---
       dispatch_token_name:
-        description: '触发使用的 Secret Token 名称'
+        description: "触发使用的 Secret Token 名称"
         required: false
         type: string
-        default: 'SYNC_TOKEN'
+        default: "SYNC_TOKEN"
       dispatch_event_type:
-        description: '触发事件类型'
+        description: "触发事件类型"
         required: false
         type: string
-        default: 'pfm-build-event'
+        default: "pfm-build-event"
       dispatch_repos:
         description: '下级仓库 (JSON字符串数组)。留空或设为 "[]" 则跳过此步骤'
         required: false
         type: string
-        default: ''
+        default: ""
 
       # --- Clean (清理阶段) 变量 ---
       clean_keep_versions:
-        description: '保留的镜像版本数量'
+        description: "保留的镜像版本数量"
         required: false
         type: number
         default: 30
 
       # --- Source (源码拉取) 变量 ---
       build_pull_source:
-        description: '启用source拉取'
+        description: "启用source拉取"
         required: false
         type: boolean
         default: true
       build_pull_ref:
-        description: '拉取的标签'
+        description: "拉取的标签"
         required: false
         type: string
-        default: ''
+        default: ""
       pull_token_name:
-        description: '拉取使用的 Secret Token 名称'
+        description: "拉取使用的 Secret Token 名称"
         required: false
         type: string
-        default: ''
+        default: ""
 
 permissions:
   contents: read
@@ -87,9 +92,9 @@ permissions:
 
 jobs:
   Custom-Container-Build:
-    name: '容器编译 [${{ matrix.version }} - ${{ matrix.target.platform }}]'
+    name: "容器编译 [${{ matrix.version }} - ${{ matrix.target.platform }}]"
     strategy:
-      fail-fast: false 
+      fail-fast: false
       matrix:
         version: ${{ fromJson(inputs.build_versions || '["latest"]') }}
         target:
@@ -102,7 +107,7 @@ jobs:
     outputs:
       image_name: ${{ steps.work_env.outputs.image_name }}
     steps:
-      - name: '环境变量'
+      - name: "环境变量"
         id: work_env
         run: |
           # 提取并格式化所需变量
@@ -111,7 +116,7 @@ jobs:
           FINAL_NAME="${{ inputs.build_image_name }}"
           FINAL_NAME="${FINAL_NAME:-$REPO_LOWER}"
           PLATFORM="${{ matrix.target.platform }}"
-          
+
           # 写入 Outputs 和 Env
           echo "image_name=${FINAL_NAME}" >> "$GITHUB_OUTPUT"
           echo "IMAGE_NAME=${FINAL_NAME}" >> "$GITHUB_ENV"
@@ -120,7 +125,7 @@ jobs:
           echo "GH=${{ vars.GHCR_REPO }}/${FINAL_NAME}" >> "$GITHUB_ENV"
           echo "CPU_ARCH=$(arch)" >> "$GITHUB_ENV"
 
-      - name: '检出分支'
+      - name: "检出分支"
         uses: actions/checkout@v7
         with:
           ref: ${{ inputs.build_checkout_ref }}
@@ -128,7 +133,7 @@ jobs:
           fetch-depth: 1
           token: ${{ inputs.pull_token_name != '' && secrets[inputs.pull_token_name] || github.token }}
 
-      - name: 'Source'
+      - name: "Source"
         if: ${{ inputs.build_pull_source == true }}
         uses: actions/checkout@v7
         with:
@@ -138,7 +143,7 @@ jobs:
           path: containers/source-src
           token: ${{ inputs.pull_token_name != '' && secrets[inputs.pull_token_name] || github.token }}
 
-      - name: '设置容器编译工具'
+      - name: "设置容器编译工具"
         uses: docker/setup-buildx-action@v4
         with:
           version: latest
@@ -154,14 +159,14 @@ jobs:
           driver-opts: |
             network=host
 
-      - name: '登录GHCR'
+      - name: "登录GHCR"
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: '容器meta'
+      - name: "容器meta"
         id: meta
         uses: docker/metadata-action@v6
         with:
@@ -175,7 +180,7 @@ jobs:
             org.opencontainers.image.vendor=PFM
             org.opencontainers.image.authors=PFM
 
-      - name: '编译并发布'
+      - name: "编译并发布"
         id: build
         uses: docker/build-push-action@v7
         env:
@@ -187,7 +192,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ env.IMAGE_NAME }}-${{ env.ARCH }}
           provenance: false
           context: ${{ inputs.build_docker_content }}
-          file: containers/${{ inputs.build_dockerfile }}
+          file: ${{ inputs.build_docker_file_dir }}/${{ inputs.build_dockerfile }}
           labels: ${{ steps.meta.outputs.labels }}
           outputs: |
             type=image,name=${{ env.GH }},push-by-digest=true,name-canonical=true,push=true
@@ -198,13 +203,13 @@ jobs:
             IMAGE_VERSION=${{ matrix.version }}
             ${{ inputs.build_use_tag && format('TAG={0}', vars[inputs.build_tag_name]) || '' }}
 
-      - name: '导出 digest'
+      - name: "导出 digest"
         run: |
           mkdir -p ${{ runner.temp }}/digests
           DIGEST="${{ steps.build.outputs.digest }}"
           touch "${{ runner.temp }}/digests/${DIGEST#sha256:}"
 
-      - name: '上传 artifact'
+      - name: "上传 artifact"
         uses: actions/upload-artifact@v7
         with:
           name: digest-${{ matrix.version }}-${{ env.PLATFORM_PAIR }}
@@ -213,7 +218,7 @@ jobs:
           retention-days: 1
 
   Merge-Container:
-    name: '容器合并 [${{ matrix.version }}]'
+    name: "容器合并 [${{ matrix.version }}]"
     needs: Custom-Container-Build
     runs-on: ubuntu-latest
     strategy:
@@ -223,29 +228,29 @@ jobs:
     env:
       GH: ${{ vars.GHCR_REPO }}/${{ needs.Custom-Container-Build.outputs.image_name }}
     steps:
-      - name: '下载 digests'
+      - name: "下载 digests"
         uses: actions/download-artifact@v8
         with:
           path: ${{ runner.temp }}/digests
           pattern: digest-${{ matrix.version }}-*
           merge-multiple: true
 
-      - name: '设置容器编译工具'
+      - name: "设置容器编译工具"
         uses: docker/setup-buildx-action@v4
 
-      - name: '登录GHCR'
+      - name: "登录GHCR"
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: '创建并发布多架构 manifest'
+      - name: "创建并发布多架构 manifest"
         working-directory: ${{ runner.temp }}/digests
         run: |
           IMAGE_NAME="${{ needs.Custom-Container-Build.outputs.image_name }}"
           DESC="PFM-PowerForMe container - ${IMAGE_NAME} (${{ matrix.version }})"
-          
+
           docker buildx imagetools create \
             --annotation "index:org.opencontainers.image.description=${DESC}" \
             --annotation "index:org.opencontainers.image.authors=PFM" \
@@ -253,13 +258,13 @@ jobs:
             --annotation "index:org.opencontainers.image.licenses=MIT" \
             -t ${{ env.GH }}:${{ matrix.version }} \
             $(printf '${{ env.GH }}@sha256:%s ' *)
-           
-      - name: '检查容器'
+
+      - name: "检查容器"
         run: |
           docker buildx imagetools inspect ${{ env.GH }}:${{ matrix.version }}
 
   Repo-Dispatch:
-    name: '触发下级仓库事件'
+    name: "触发下级仓库事件"
     needs: [Custom-Container-Build, Merge-Container]
     if: ${{ inputs.dispatch_repos != '' && inputs.dispatch_repos != '[]' }}
     strategy:
@@ -276,16 +281,16 @@ jobs:
           event-type: ${{ inputs.dispatch_event_type }}
 
   Clean-Container:
-    name: 'GHCR清理'
+    name: "GHCR清理"
     needs: [Custom-Container-Build, Merge-Container]
     runs-on: ubuntu-slim
     env:
       IMAGE_NAME: ${{ needs.Custom-Container-Build.outputs.image_name }}
     steps:
-      - name: '清理GHCR容器镜像的冗余层'
+      - name: "清理GHCR容器镜像的冗余层"
         uses: actions/delete-package-versions@v5
-        with: 
+        with:
           package-name: ${{ env.IMAGE_NAME }}
-          package-type: 'container'
+          package-type: "container"
           min-versions-to-keep: ${{ inputs.clean_keep_versions }}
-          delete-only-untagged-versions: 'true'
+          delete-only-untagged-versions: "true"
