@@ -21,6 +21,15 @@ on:
         description: '目标仓库配置 (JSON格式对象数组)'
         required: true
         type: string
+    secrets:
+      # 跨组织调用时 secrets: inherit 不生效（GitHub 只允许同组织/企业 inherit），
+      # 调用方必须显式传这两个固定名字；同组织调用可继续用 inherit + target_registries 里的 *_secret。
+      TARGET_USERNAME:
+        description: '目标仓库用户名（跨组织显式传入）'
+        required: false
+      TARGET_PASSWORD:
+        description: '目标仓库密码（跨组织显式传入）'
+        required: false
 
 permissions:
   contents: read
@@ -51,8 +60,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          DEST_USER="${{ secrets[matrix.target.username_secret] }}"
-          DEST_PASS="${{ secrets[matrix.target.password_secret] }}"
+          # 显式传入的 TARGET_* 优先（跨组织可用）；同组织 inherit 时回退到 target_registries 里配置的 secret 名
+          DEST_USER="${{ secrets.TARGET_USERNAME || secrets[matrix.target.username_secret] }}"
+          DEST_PASS="${{ secrets.TARGET_PASSWORD || secrets[matrix.target.password_secret] }}"
           
           if [ -z "$DEST_USER" ] || [ -z "$DEST_PASS" ]; then
             echo "::error::未找到目标仓库 [${{ matrix.target.registry }}] 的凭证，请检查 Secrets 配置或变量名！"
