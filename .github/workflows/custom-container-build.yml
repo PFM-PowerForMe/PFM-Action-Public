@@ -85,6 +85,12 @@ on:
         required: false
         type: string
         default: ""
+    secrets:
+      # 跨组织调用时 secrets: inherit 不生效（仅同组织/企业）；
+      # 调用方需显式传 dispatch_token_name 指向的 secret，默认名是 SYNC_TOKEN。
+      SYNC_TOKEN:
+        description: "触发下级仓库使用的 token（跨组织调用时显式传入）"
+        required: false
 
 permissions:
   contents: read

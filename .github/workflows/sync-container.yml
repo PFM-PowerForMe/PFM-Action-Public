@@ -7,29 +7,33 @@ on:
         description: '源镜像完整路径 (不含tag, 例如 ghcr.io/pfm/container)'
         required: true
         type: string
-      sync_versions:
-        description: '需要同步的版本标签 (JSON字符串数组, 默认 ["latest"])'
+      sync_version:
+        description: '需要同步的版本标签 (例如 latest)'
         required: false
         type: string
-        default: '["latest"]'
+        default: 'latest'
       sync_arch:
         description: '只同步指定架构 (例如 amd64)；留空则同步 manifest 的全部架构'
         required: false
         type: string
         default: ''
-      target_registries:
-        description: '目标仓库配置 (JSON格式对象数组)'
+      target_registry:
+        description: '目标仓库域名 (例如 registry.cn-hangzhou.aliyuncs.com)'
+        required: true
+        type: string
+      target_namespace:
+        description: '目标仓库路径 (例如 yah/aobot_rs)'
         required: true
         type: string
     secrets:
-      # 跨组织调用时 secrets: inherit 不生效（GitHub 只允许同组织/企业 inherit），
-      # 调用方必须显式传这两个固定名字；同组织调用可继续用 inherit + target_registries 里的 *_secret。
+      # 跨组织无法用 inherit 传动态命名的 secret：由调用方按目标解析后，用这两个固定名字显式传入。
+      # 多目标在调用方用 matrix 展开，每次调用对应一个目标。
       TARGET_USERNAME:
-        description: '目标仓库用户名（跨组织显式传入）'
-        required: false
+        description: '目标仓库用户名'
+        required: true
       TARGET_PASSWORD:
-        description: '目标仓库密码（跨组织显式传入）'
-        required: false
+        description: '目标仓库密码'
+        required: true
 
 permissions:
   contents: read
@@ -37,20 +41,10 @@ permissions:
 
 jobs:
   Sync-Container:
-    name: '同步 [${{ matrix.version }}] -> ${{ matrix.target.registry }}'
+    name: '同步 [${{ inputs.sync_version }}] -> ${{ inputs.target_registry }}'
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        version: ${{ fromJson(inputs.sync_versions || '["latest"]') }}
-        target: ${{ fromJson(inputs.target_registries) }}
     steps:
-      # - name: '安装 Skopeo 搬运工具'
-        # run: |
-          # sudo apt-get update
-          # sudo apt-get install -y skopeo
-
       - name: '检查 Skopeo 搬运工具'
         run: skopeo --version
 
@@ -60,22 +54,21 @@ jobs:
         run: |
           set -euo pipefail
 
-          # 显式传入的 TARGET_* 优先（跨组织可用）；同组织 inherit 时回退到 target_registries 里配置的 secret 名
-          DEST_USER="${{ secrets.TARGET_USERNAME || secrets[matrix.target.username_secret] }}"
-          DEST_PASS="${{ secrets.TARGET_PASSWORD || secrets[matrix.target.password_secret] }}"
-          
+          DEST_USER="${{ secrets.TARGET_USERNAME }}"
+          DEST_PASS="${{ secrets.TARGET_PASSWORD }}"
+
           if [ -z "$DEST_USER" ] || [ -z "$DEST_PASS" ]; then
-            echo "::error::未找到目标仓库 [${{ matrix.target.registry }}] 的凭证，请检查 Secrets 配置或变量名！"
+            echo "::error::未找到目标仓库 [${{ inputs.target_registry }}] 的凭证，请检查调用方的 secrets 映射"
             exit 1
           fi
 
           RAW_SOURCE="${{ inputs.source_image }}"
           LOWER_SOURCE="${RAW_SOURCE,,}"
-          RAW_NAMESPACE="${{ matrix.target.namespace }}"
+          RAW_NAMESPACE="${{ inputs.target_namespace }}"
           LOWER_NAMESPACE="${RAW_NAMESPACE,,}"
 
-          SOURCE_URL="docker://${LOWER_SOURCE}:${{ matrix.version }}"
-          DEST_URL="docker://${{ matrix.target.registry }}/${LOWER_NAMESPACE}:${{ matrix.version }}"
+          SOURCE_URL="docker://${LOWER_SOURCE}:${{ inputs.sync_version }}"
+          DEST_URL="docker://${{ inputs.target_registry }}/${LOWER_NAMESPACE}:${{ inputs.sync_version }}"
 
           # 留空保持原行为：复制 manifest 里的全部架构；指定架构时只复制该架构（单架构 manifest）。
           SKOPEO_GLOBAL_ARGS=()
@@ -86,7 +79,7 @@ jobs:
           else
             SKOPEO_COPY_ARGS+=(--all)
           fi
-          
+
           echo "🚀 正在无损同步: $SOURCE_URL -> $DEST_URL"
 
           skopeo "${SKOPEO_GLOBAL_ARGS[@]}" copy "${SKOPEO_COPY_ARGS[@]}" --debug \
