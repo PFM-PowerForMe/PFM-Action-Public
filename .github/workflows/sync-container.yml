@@ -12,6 +12,11 @@ on:
         required: false
         type: string
         default: '["latest"]'
+      sync_arch:
+        description: '只同步指定架构 (例如 amd64)；留空则同步 manifest 的全部架构'
+        required: false
+        type: string
+        default: ''
       target_registries:
         description: '目标仓库配置 (JSON格式对象数组)'
         required: true
@@ -41,7 +46,11 @@ jobs:
         run: skopeo --version
 
       - name: '执行镜像无损同步 (Skopeo Copy)'
+        env:
+          SYNC_ARCH: ${{ inputs.sync_arch }}
         run: |
+          set -euo pipefail
+
           DEST_USER="${{ secrets[matrix.target.username_secret] }}"
           DEST_PASS="${{ secrets[matrix.target.password_secret] }}"
           
@@ -57,10 +66,20 @@ jobs:
 
           SOURCE_URL="docker://${LOWER_SOURCE}:${{ matrix.version }}"
           DEST_URL="docker://${{ matrix.target.registry }}/${LOWER_NAMESPACE}:${{ matrix.version }}"
+
+          # 留空保持原行为：复制 manifest 里的全部架构；指定架构时只复制该架构（单架构 manifest）。
+          SKOPEO_GLOBAL_ARGS=()
+          SKOPEO_COPY_ARGS=()
+          if [ -n "$SYNC_ARCH" ]; then
+            SKOPEO_GLOBAL_ARGS+=(--override-arch "$SYNC_ARCH")
+            echo "🎯 只同步架构: $SYNC_ARCH"
+          else
+            SKOPEO_COPY_ARGS+=(--all)
+          fi
           
           echo "🚀 正在无损同步: $SOURCE_URL -> $DEST_URL"
 
-          skopeo copy --all --debug \
+          skopeo "${SKOPEO_GLOBAL_ARGS[@]}" copy "${SKOPEO_COPY_ARGS[@]}" --debug \
             --retry-times 999 \
             --command-timeout 15m \
             --src-creds="${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}" \
